@@ -69,6 +69,35 @@
         color: var(--mute);
       }
 
+      .how-to {
+        margin-bottom: 18px;
+        padding: 12px;
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        background: var(--card);
+      }
+
+      .how-to h2 {
+        margin: 0 0 6px;
+        color: var(--acc);
+      }
+
+      .how-to p {
+        margin: 0;
+      }
+
+      .points-bag {
+        margin: 18px 0;
+        padding: 14px 0;
+        border-top: 3px solid var(--line);
+        border-bottom: 3px solid var(--line);
+        text-align: center;
+      }
+
+      .points-bag .big {
+        margin-top: 2px;
+      }
+
       h2 {
         margin: 22px 0 6px;
         font-size: 1rem;
@@ -151,10 +180,17 @@
         <p>Today's Date: <time id="today-date"></time></p>
       </header>
 
+      <section class="how-to" aria-labelledby="how-to-heading">
+        <h2 id="how-to-heading">How To</h2>
+        <p>Time to go to work. Ready? This is a point-system game for your every day habits tailored to your lifestyle. As you log those healthy habits, you earn points. To indulge in those habits you want to regulate, you spend the points you earned performing the healthy ones. You completely customize your experience, habits, and associated points in the 'Add, Edit or Remove' section below. Weekly stats and Spend history is tracked for your reference :). Enjoy and keep it pushing! I am proud of you.</p>
+      </section>
+
       <!-- Current points and the daily habit log -->
-      <small>Points in your bag</small>
-      <div class="big" id="bal">…</div>
-      <small id="info">Loading</small>
+      <section class="points-bag" aria-labelledby="points-bag-heading">
+        <small id="points-bag-heading">Points in your bag</small>
+        <div class="big" id="bal">…</div>
+        <small id="info">Loading</small>
+      </section>
 
       <h2>Log a day</h2>
       <input type="date" id="date">
@@ -185,7 +221,7 @@
       </details>
 
       <details>
-        <summary>Add, edit or remove</summary>
+        <summary>Add, Edit or Remove</summary>
         <div id="cfg"></div>
       </details>
     </main>
