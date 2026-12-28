@@ -98,6 +98,11 @@
         margin-top: 2px;
       }
 
+      #info {
+        display: block;
+        white-space: pre-line;
+      }
+
       h2 {
         margin: 22px 0 6px;
         font-size: 1rem;
@@ -205,14 +210,8 @@
         <div id="week-history"></div>
       </details>
 
-      <h2 class="section-heading">Spend <small>· Material Items, 1pt = $1</small></h2>
+      <h2 class="section-heading">Rewards <small>· to spend those points</small></h2>
       <div id="shop"></div>
-
-      <div class="row">
-        <input id="wn" placeholder="New want" style="flex: 1; min-width: 0">
-        <input id="wc" type="number" min="1" placeholder="pts">
-        <button id="add">Add</button>
-      </div>
 
       <!-- Purchases and refunds -->
       <details class="history-disclosure">
@@ -246,7 +245,6 @@
           read: 1,
           sleep: 2,
           pray: 2,
-          perfect: 15,
           streak: 10,
         },
         r: [
@@ -254,6 +252,10 @@
           { n: "1 drink", c: 10, cap: 2 },
           { n: "1 candy bar", c: 5, cap: 3 },
         ],
+        fixed: {
+          lift: { n: "Workout", g: 3, off: false },
+          mile: { n: "Per Mile", g: 2, off: false },
+        },
         days: {},
         spent: [],
       };
@@ -296,8 +298,8 @@
       // Point totals and weekly goal calculations.
       function pointsForDay(day) {
         return (
-          (day.w ? state.p.lift : 0) +
-          Math.floor(day.m || 0) * state.p.mile +
+          (!fixedHabits().lift.off && day.w ? state.p.lift : 0) +
+          (!fixedHabits().mile.off ? Math.floor(day.m || 0) * state.p.mile : 0) +
           (state.h || DEFAULT_HABITS).reduce(
             (points, habit) =>
               points + (day[habit[0]] ? state.p[habit[0]] : 0),
@@ -310,16 +312,35 @@
         return (state.h || DEFAULT_HABITS).filter((habit) => !habit[4]);
       }
 
+      function fixedHabits() {
+        if (!state.fixed) {
+          state.fixed = {
+            lift: { n: "Workout", g: 3, off: false },
+            mile: { n: "Per Mile", g: 2, off: false },
+          };
+        }
+        state.fixed.lift ||= {};
+        state.fixed.mile ||= {};
+        state.fixed.lift.n ||= "Workout";
+        state.fixed.lift.g ||= 3;
+        state.fixed.lift.off ??= false;
+        state.fixed.mile.n ||= "Per Mile";
+        state.fixed.mile.g ||= 2;
+        state.fixed.mile.off ??= false;
+        return state.fixed;
+      }
+
       function progressForWeek(weekStart) {
         const progress = { lift: 0, cardio: 0 };
+        const fixed = fixedHabits();
         activeHabits().forEach((habit) => {
           progress[habit[0]] = 0;
         });
 
         for (let dayOffset = 0; dayOffset < 7; dayOffset++) {
           const day = state.days[shiftDate(weekStart, dayOffset)] || {};
-          if (day.w) progress.lift++;
-          if (day.m >= 1) progress.cardio++;
+          if (!fixed.lift.off && day.w) progress.lift++;
+          if (!fixed.mile.off && day.m >= 1) progress.cardio++;
 
           activeHabits().forEach((habit) => {
             if (day[habit[0]]) progress[habit[0]]++;
@@ -329,28 +350,19 @@
         return progress;
       }
 
-      function isPerfectWeek(progress) {
-        return (
-          progress.lift >= 3 &&
-          progress.cardio >= 2 &&
-          activeHabits().every((habit) => progress[habit[0]] >= habit[3])
-        );
-      }
-
       function calculateTotals() {
         let earned = 0;
         let streak = 0;
         let previousDay = "";
-        const weeks = new Set();
 
         for (const date of Object.keys(state.days).sort()) {
           const day = state.days[date];
           earned += pointsForDay(day);
-          weeks.add(mondayOf(date));
 
           const completedHabits =
             activeHabits().filter((habit) => day[habit[0]]).length +
-            (day.w ? 1 : 0);
+            (!fixedHabits().lift.off && day.w ? 1 : 0) +
+            (!fixedHabits().mile.off && day.m >= 1 ? 1 : 0);
           const hadGoodDay = completedHabits >= 3;
 
           streak = hadGoodDay
@@ -362,12 +374,6 @@
 
           if (streak && streak % 7 === 0) earned += state.p.streak;
         }
-
-        weeks.forEach((weekStart) => {
-          if (isPerfectWeek(progressForWeek(weekStart))) {
-            earned += state.p.perfect;
-          }
-        });
 
         return {
           bal: earned - state.spent.reduce((spent, item) => spent + item.c, 0),
@@ -447,31 +453,36 @@
           updateState(() => {
             state.days[selectedDate] = { ...day, [key]: value };
           });
+        const fixed = fixedHabits();
 
-        addRow(
-          "habits",
-          "Workout 30+ min",
-          createElement(
-            "button",
-            day.w ? "✓ Done" : "+" + state.p.lift,
-            () => updateDay("w", day.w ? null : "lift"),
-            day.w ? "on" : "",
-          ),
-        );
+        if (!fixed.lift.off) {
+          addRow(
+            "habits",
+            fixed.lift.n,
+            createElement(
+              "button",
+              day.w ? "✓ Done" : "+" + state.p.lift,
+              () => updateDay("w", day.w ? null : "lift"),
+              day.w ? "on" : "",
+            ),
+          );
+        }
 
-        const milesInput = createElement("input");
-        milesInput.type = "number";
-        milesInput.min = 0;
-        milesInput.max = 30;
-        milesInput.step = "any";
-        milesInput.value = day.m || "";
-        milesInput.onchange = () =>
-          updateDay("m", Math.min(30, Math.max(0, +milesInput.value || 0)));
-        addRow(
-          "habits",
-          `Cardio miles (+${state.p.mile} per full mile)`,
-          milesInput,
-        );
+        if (!fixed.mile.off) {
+          const milesInput = createElement("input");
+          milesInput.type = "number";
+          milesInput.min = 0;
+          milesInput.max = 30;
+          milesInput.step = "any";
+          milesInput.value = day.m || "";
+          milesInput.onchange = () =>
+            updateDay("m", Math.min(30, Math.max(0, +milesInput.value || 0)));
+          addRow(
+            "habits",
+            `${fixed.mile.n} (+${state.p.mile} per full mile)`,
+            milesInput,
+          );
+        }
 
         activeHabits().forEach((habit) => {
           addRow(
@@ -487,7 +498,7 @@
         });
       }
 
-      // Show this week's progress toward recurring and perfect-week rewards.
+      // Show this week's progress toward recurring goals.
       function renderWeek() {
         const weekStart = mondayOf(today());
         $("week-of").textContent = "· Week of " + formatWeekStart(weekStart);
@@ -504,20 +515,20 @@
 
         addRow(
           "week",
-          "Perfect week bonus",
-          createElement(
-            "small",
-            isPerfectWeek(progress)
-              ? "Earned +" + state.p.perfect
-              : "+" + state.p.perfect,
-          ),
+          "7-day Streak Bonus",
+          createElement("small", "+" + state.p.streak + " pts"),
         );
       }
 
       function weeklyGoals() {
+        const fixed = fixedHabits();
         return [
-          ["Workouts", "lift", 3],
-          ["Days with 1+ mile", "cardio", 2],
+          ...(!fixed.lift.off
+            ? [[fixed.lift.n, "lift", fixed.lift.g]]
+            : []),
+          ...(!fixed.mile.off
+            ? [[fixed.mile.n, "cardio", fixed.mile.g]]
+            : []),
           ...activeHabits().map((habit) => [habit[1], habit[0], habit[3]]),
         ];
       }
@@ -557,17 +568,6 @@
             );
           });
 
-          stats.append(
-            createRow(
-              "Perfect week bonus",
-              createElement(
-                "small",
-                isPerfectWeek(progress)
-                  ? "Earned +" + state.p.perfect
-                  : "Not earned (+" + state.p.perfect + " possible)",
-              ),
-            ),
-          );
           weekDetails.append(stats);
           $("week-history").append(weekDetails);
         });
@@ -597,12 +597,13 @@
             balance < reward.c ||
             (reward.cap && usedThisWeek >= reward.cap);
 
+          const frequencyLimit = reward.cap || 1;
+          const frequency = [reward.cap || "One-time", reward.u]
+            .filter(Boolean)
+            .join(" ");
           addRow(
             "shop",
-            reward.n +
-              (reward.cap
-                ? ` (${usedThisWeek}/${reward.cap} this week)`
-                : ""),
+            `${reward.n} (${frequency} - ${usedThisWeek}/${frequencyLimit} used this week)`,
             buyButton,
           );
         });
@@ -665,9 +666,6 @@
         };
 
         const pointLabels = {
-          lift: "Workout",
-          mile: "Per mile",
-          perfect: "Perfect week",
           streak: "7-day streak",
         };
 
@@ -677,7 +675,36 @@
           });
         });
 
-        addSettingsHeading("Habits: name, points, days per week");
+        addSettingsHeading("Habits: New Habit, # of Points, Weekly Goal in Days");
+
+        const fixed = fixedHabits();
+        [
+          ["lift", "Workout"],
+          ["mile", "Per Mile"],
+        ].forEach(([key, defaultName]) => {
+          if (fixed[key].off) return;
+          addRow(
+            "cfg",
+            "",
+            createSettingInput(fixed[key].n || defaultName, "Name", "text", (value) => {
+              fixed[key].n = value;
+            }),
+            createSettingInput(
+              state.p[key],
+              "Points",
+              "number",
+              (value) => {
+                state.p[key] = value;
+              },
+            ),
+            createSettingInput(fixed[key].g || 1, "Days per week", "number", (value) => {
+              fixed[key].g = Math.min(7, value);
+            }),
+            createRemoveButton(() => {
+              fixed[key].off = true;
+            }),
+          );
+        });
 
         activeHabits().forEach((habit) =>
           addRow(
@@ -703,8 +730,8 @@
           ),
         );
 
-        const newHabitName = createSettingInput("", "New habit", "text");
-        const newHabitPoints = createSettingInput("", "Pts", "number");
+        const newHabitName = createSettingInput("", "New Habit", "text");
+        const newHabitPoints = createSettingInput("", "Points", "number");
         const newHabitDays = createSettingInput("", "Days", "number");
 
         addRow(
@@ -733,27 +760,35 @@
           }),
         );
 
-        addSettingsHeading("Rewards: name, price, weekly limit (0 = one-time)");
+        addSettingsHeading("Rewards: New Reward, # of Points, Frequency, Unit of Measure * Material Items, 1pt = $1");
 
         state.r.forEach((reward, index) =>
           addRow(
             "cfg",
             "",
-            createSettingInput(reward.n, "Name", "text", (value) => {
+            createSettingInput(reward.n, "New Reward", "text", (value) => {
               state.spent.forEach((purchase) => {
                 if (purchase.n === reward.n) purchase.n = value;
               });
               reward.n = value;
             }),
-            createSettingInput(reward.c, "Price", "number", (value) => {
+            createSettingInput(reward.c, "# of Points", "number", (value) => {
               reward.c = value || 1;
             }),
             createSettingInput(
               reward.cap || 0,
-              "Weekly limit",
+              "Frequency",
               "number",
               (value) => {
                 reward.cap = value;
+              },
+            ),
+            createSettingInput(
+              reward.u || "",
+              "Unit of Measure",
+              "text",
+              (value) => {
+                reward.u = value;
               },
             ),
             createRemoveButton(() => {
@@ -762,9 +797,10 @@
           ),
         );
 
-        const newRewardName = createSettingInput("", "New reward", "text");
-        const newRewardCost = createSettingInput("", "Pts", "number");
-        const newRewardLimit = createSettingInput("", "Limit", "number");
+        const newRewardName = createSettingInput("", "New Reward", "text");
+        const newRewardCost = createSettingInput("", "Points", "number");
+        const newRewardLimit = createSettingInput("", "Freq", "number");
+        const newRewardUnit = createSettingInput("", "Measure", "text");
 
         addRow(
           "cfg",
@@ -772,6 +808,7 @@
           newRewardName,
           newRewardCost,
           newRewardLimit,
+          newRewardUnit,
           createElement("button", "Add", () => {
             const name = newRewardName.value.trim();
             const cost = Math.round(+newRewardCost.value);
@@ -781,6 +818,7 @@
                   n: name,
                   c: cost,
                   cap: Math.max(0, Math.round(+newRewardLimit.value || 0)),
+                  u: newRewardUnit.value.trim(),
                 }),
               );
             }
@@ -873,7 +911,7 @@
         $("bal").textContent = totals.bal;
         $("info").textContent =
           message ||
-          `Streak: ${totals.run} day(s). Every 7 earns +${state.p.streak}.`;
+          `Streak: ${totals.run} day(s)\nEvery 7 days earns +${state.p.streak}`;
 
         [
           "habits",
@@ -898,15 +936,6 @@
       $("date").value = today();
       $("date").max = today();
       $("date").onchange = render;
-
-      $("add").onclick = () => {
-        const name = $("wn").value.trim();
-        const cost = Math.round(+$("wc").value);
-        if (name && cost > 0 && ready) {
-          updateState(() => state.r.push({ n: name, c: cost }));
-          $("wn").value = $("wc").value = "";
-        }
-      };
 
       // Load saved app data and render it once the source is ready.
       function loadLocalState() {
