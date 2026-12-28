@@ -79,7 +79,10 @@ head('Rewards: name, price, weekly limit (0 = one-time)');
 S.r.forEach((r,i)=>row('cfg','',box(r.n,'Name','text',v=>{S.spent.forEach(x=>{if(x.n===r.n)x.n=v});r.n=v}),box(r.c,'Price','number',v=>{r.c=v||1}),box(r.cap||0,'Weekly limit','number',v=>{r.cap=v}),rm(()=>{S.r.splice(i,1)})));
 const rn=box('','New reward','text'),rc=box('','Pts','number'),rl=box('','Limit','number');
 row('cfg','',rn,rc,rl,el('button','Add',()=>{const n=rn.value.trim(),c=Math.round(+rc.value);if(n&&c>0)change(()=>S.r.push({n,c,cap:Math.max(0,Math.round(+rl.value||0))}))}));
-S.spent.slice(-8).reverse().forEach(x=>row('hist',x.n+' · '+x.d,el('small','−'+x.c)));
+S.spent.map((x,i)=>({x,i})).reverse().forEach(({x,i})=>{
+const b=el('button','Remove');
+b.onclick=()=>{if(b.textContent==='Sure?')change(()=>S.spent.splice(i,1));else b.textContent='Sure?'};
+row('hist',x.n+' · '+x.d,el('small','−'+x.c),b)});
 if(!S.spent.length)$('hist').append(el('small','Nothing spent yet.'))}
 $('date').value=today();$('date').max=today();$('date').onchange=draw;
 $('add').onclick=()=>{const n=$('wn').value.trim(),c=Math.round(+$('wc').value);if(n&&c>0&&ready){change(()=>S.r.push({n,c}));$('wn').value=$('wc').value=''}};
