@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Habit Bag</title>
+<meta name="claude:search" content="A habit points tracker. Check off daily healthy habits to earn points, then spend them on treats and wish-list items. Simple phone-friendly layout.">
+<style>
+:root{--bg:#f6f4ee;--card:#fff;--ink:#1c241f;--mute:#667069;--acc:#1f7a54;--line:#ddd9cd;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#121613;--card:#1c221e;--ink:#eef2ee;--mute:#9aa59e;--acc:#5cc795;--line:#313a34;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#121613;--card:#1c221e;--ink:#eef2ee;--mute:#9aa59e;--acc:#5cc795;--line:#313a34;color-scheme:dark}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 system-ui,sans-serif}
+main{max-width:460px;margin:auto;padding:16px}
+h2{font-size:1rem;margin:22px 0 6px}
+.big{font-size:3.4rem;font-weight:800;color:var(--acc);line-height:1.1}
+small{color:var(--mute)}
+.row{display:flex;justify-content:space-between;align-items:center;gap:8px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin:6px 0}
+button,input,select{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:9px;padding:7px 10px}
+button.on{background:var(--acc);color:var(--bg);border-color:var(--acc)}
+button:disabled{opacity:.4}
+input[type=number]{width:72px}
+summary{margin-top:22px;font-weight:700}
+</style></head><body><main>
+<small>Points in your bag</small><div class="big" id="bal">…</div><small id="info">Loading</small>
+<h2>Log a day</h2><input type="date" id="date"><div id="habits"></div>
+<h2>This week</h2><div id="week"></div>
+<h2>Spend</h2><div id="shop"></div>
+<div class="row"><input id="wn" placeholder="New want" style="flex:1;min-width:0"><input id="wc" type="number" min="1" placeholder="pts"><button id="add">Add</button></div>
+<details><summary>Add, edit or remove</summary><div id="cfg"></div></details>
+<h2>History</h2><div id="hist"></div>
+</main><script>
+const H=[['water','Water, 3+ liters',1,7],['study','Study 1 hr',2,7],['read','Read 20+ min',1,7],['sleep','8 hrs sleep last night',2,7],['pray','Prayer session',2,7]];
+let S={p:{lift:6,cardio:6,mile:2,water:1,study:2,read:1,sleep:2,pray:2,perfect:15,streak:10},
+r:[{n:'1 shot',c:10,cap:2},{n:'1 drink',c:10,cap:2},{n:'1 candy bar',c:5,cap:3}],days:{},spent:[]};
+let ready=false,ref=null,saving=false,dirty=false,msg='';
+const $=i=>document.getElementById(i);
+const iso=d=>new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,10);
+const shift=(s,n)=>{const d=new Date(s+'T12:00');d.setDate(d.getDate()+n);return iso(d)};
+const mon=s=>shift(s,-((new Date(s+'T12:00').getDay()+6)%7));
+const today=()=>iso(new Date());
+const dayPts=d=>(d.w?S.p.lift:0)+Math.floor(d.m||0)*S.p.mile+(S.h||H).reduce((a,h)=>a+(d[h[0]]?S.p[h[0]]:0),0);
+const act=()=>(S.h||H).filter(h=>!h[4]);
+function week(k){const c={lift:0,cardio:0};act().forEach(h=>c[h[0]]=0);for(let i=0;i<7;i++){const d=S.days[shift(k,i)]||{};if(d.w)c.lift++;if(d.m>=1)c.cardio++;act().forEach(h=>{if(d[h[0]])c[h[0]]++})}return c}
+const perfect=c=>c.lift>=3&&c.cardio>=2&&act().every(h=>c[h[0]]>=h[3]);
+function totals(){let e=0,run=0,prev='';const weeks=new Set();
+for(const k of Object.keys(S.days).sort()){const d=S.days[k];e+=dayPts(d);weeks.add(mon(k));
+const good=act().filter(h=>d[h[0]]).length+(d.w?1:0)>=3;run=good?(prev&&shift(prev,1)===k?run+1:1):0;prev=k;if(run&&run%7===0)e+=S.p.streak}
+weeks.forEach(k=>{if(perfect(week(k)))e+=S.p.perfect});
+return{bal:e-S.spent.reduce((a,x)=>a+x.c,0),run:prev>=shift(today(),-1)?run:0}}
+function el(t,text,fn,cls){const e=document.createElement(t);if(text!=null)e.textContent=text;if(fn)e.onclick=fn;if(cls)e.className=cls;return e}
+function row(box,label,...kids){const r=el('div',null,null,'row');r.append(el('span',label),...kids);$(box).append(r)}
+function change(fn){if(!ready)return;const old=JSON.stringify(S);fn();if(totals().bal<0){S=JSON.parse(old);msg='Those points are already spent.'}else{msg='';save()}draw()}
+async function save(){if(!ref){try{localStorage.setItem('bag',JSON.stringify(S))}catch(e){msg='Could not save on this device.'}return}
+dirty=true;if(saving)return;saving=true;while(dirty){dirty=false;try{await ref.set({json:JSON.stringify(S)})}catch(e){msg='Save failed. Check your connection.';draw()}}saving=false}
+function draw(){if(!S.h)S.h=H.map(h=>[...h]);if(ready&&!S.v){S.r=S.r.filter(r=>!['Video game','Headphones','Sneakers'].includes(r.n));S.v=2}const t=totals(),k=$('date').value||today(),d=S.days[k]||{};
+$('bal').textContent=t.bal;$('info').textContent=msg||`Streak: ${t.run} day(s). Every 7 earns +${S.p.streak}.`;
+['habits','week','shop','cfg','hist'].forEach(i=>$(i).textContent='');
+const set=(key,v)=>change(()=>{S.days[k]={...d,[key]:v}});
+row('habits','Workout 30+ min',el('button',d.w?'✓ Done':'+'+S.p.lift,()=>set('w',d.w?null:'lift'),d.w?'on':''));
+const m=el('input');m.type='number';m.min=0;m.max=30;m.step='any';m.value=d.m||'';m.onchange=()=>set('m',Math.min(30,Math.max(0,+m.value||0)));
+row('habits',`Cardio miles (+${S.p.mile} per full mile)`,m);
+act().forEach(h=>row('habits',h[1],el('button',d[h[0]]?'✓ Done':'+'+S.p[h[0]],()=>set(h[0],!d[h[0]]),d[h[0]]?'on':'')));
+const wk=mon(today()),c=week(wk);
+[['Workouts','lift',3],['Days with 1+ mile','cardio',2],...act().map(h=>[h[1],h[0],h[3]])].forEach(x=>row('week',x[0],el('small',c[x[1]]+' / '+x[2])));
+row('week','Perfect week bonus',el('small',perfect(c)?'Earned +'+S.p.perfect:'+'+S.p.perfect));
+S.r.forEach((r,i)=>{const used=S.spent.filter(x=>x.n===r.n&&mon(x.d)===wk).length;
+const b=el('button',r.c+' pts',()=>change(()=>{S.spent.push({n:r.n,c:r.c,d:today()});if(!r.cap)S.r.splice(i,1)}));
+b.disabled=t.bal<r.c||(r.cap&&used>=r.cap);row('shop',r.n+(r.cap?` (${used}/${r.cap} this week)`:''),b)});
+const mn=el('input'),mc=el('input');mn.placeholder='Item';mn.style.cssText='flex:1;min-width:0';mc.type='number';mc.min=1;mc.placeholder='$';
+row('shop','1 material item (1 pt = $1)');row('shop','',mn,mc,el('button','Buy',()=>{const c=Math.ceil(+mc.value);if(c>0)change(()=>S.spent.push({n:mn.value.trim()||'Material item',c,d:today()}))}));
+const num=(label,v,fn)=>{const n=el('input');n.type='number';n.min=0;n.value=v;n.onchange=()=>change(()=>fn(Math.max(0,Math.round(+n.value||0))));row('cfg',label,n)};
+const names={lift:'Workout',mile:'Per mile',perfect:'Perfect week',streak:'7-day streak'};
+Object.keys(names).forEach(key=>num(names[key],S.p[key],v=>{S.p[key]=v}));
+const box=(v,hint,type,fn)=>{const n=el('input');n.type=type;n.value=v;n.placeholder=hint;n.title=hint;n.setAttribute('aria-label',hint);if(type==='text')n.style.cssText='flex:1;min-width:0';else{n.min=0;n.style.width='58px'}if(fn)n.onchange=()=>{const x=type==='text'?n.value.trim():Math.max(0,Math.round(+n.value||0));if(x!=='')change(()=>fn(x))};return n};
+const rm=fn=>{const b=el('button','✕',()=>{if(b.textContent==='Sure?')change(fn);else b.textContent='Sure?'});return b};
+const head=t=>$('cfg').append(el('h2',t));
+head('Habits: name, points, days per week');
+act().forEach(h=>row('cfg','',box(h[1],'Name','text',v=>{h[1]=v}),box(S.p[h[0]],'Points','number',v=>{S.p[h[0]]=v}),box(h[3],'Days per week','number',v=>{h[3]=Math.min(7,v)}),rm(()=>{h[4]=1})));
+const hn=box('','New habit','text'),hp=box('','Pts','number'),ht=box('','Days','number');
+row('cfg','',hn,hp,ht,el('button','Add',()=>{const n=hn.value.trim();if(n)change(()=>{const id='h'+Date.now();S.p[id]=Math.max(0,Math.round(+hp.value||1));S.h.push([id,n,0,Math.min(7,Math.max(0,+ht.value||7))])})}));
+head('Rewards: name, price, weekly limit (0 = one-time)');
+S.r.forEach((r,i)=>row('cfg','',box(r.n,'Name','text',v=>{S.spent.forEach(x=>{if(x.n===r.n)x.n=v});r.n=v}),box(r.c,'Price','number',v=>{r.c=v||1}),box(r.cap||0,'Weekly limit','number',v=>{r.cap=v}),rm(()=>{S.r.splice(i,1)})));
+const rn=box('','New reward','text'),rc=box('','Pts','number'),rl=box('','Limit','number');
+row('cfg','',rn,rc,rl,el('button','Add',()=>{const n=rn.value.trim(),c=Math.round(+rc.value);if(n&&c>0)change(()=>S.r.push({n,c,cap:Math.max(0,Math.round(+rl.value||0))}))}));
+S.spent.slice(-8).reverse().forEach(x=>row('hist',x.n+' · '+x.d,el('small','−'+x.c)));
+if(!S.spent.length)$('hist').append(el('small','Nothing spent yet.'))}
+$('date').value=today();$('date').max=today();$('date').onchange=draw;
+$('add').onclick=()=>{const n=$('wn').value.trim(),c=Math.round(+$('wc').value);if(n&&c>0&&ready){change(()=>S.r.push({n,c}));$('wn').value=$('wc').value=''}};
+function local(){try{const v=localStorage.getItem('bag');if(v)S=JSON.parse(v)}catch(e){}ready=true;msg='';draw()}
+(async()=>{if(!window.claude)return local();
+const db=await claude.use('db'),user=await claude.use('user');if(!db||!user)return local();
+ref=db.doc('data/users/'+await user.id()+'/state');
+ref.onSnapshot(s=>{if(saving)return;if(s.exists)S=JSON.parse(s.data().json);else if(s.metadata&&s.metadata.fromCache)return;ready=true;draw()},()=>{msg='Could not load your points. Try reopening.';$('info').textContent=msg})})();
+</script></body></html>
