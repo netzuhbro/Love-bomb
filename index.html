@@ -14,6 +14,9 @@
         --mute: #667069;
         --acc: #1f7a54;
         --line: #ddd9cd;
+        --settings-bg: #ececec;
+        --settings-line: #aaa;
+        --settings-ink: #4f4f4f;
         box-sizing: border-box;
         padding-top: env(safe-area-inset-top, 0px);
         padding-bottom: env(safe-area-inset-bottom, 0px);
@@ -27,6 +30,9 @@
           --mute: #9aa59e;
           --acc: #5cc795;
           --line: #313a34;
+          --settings-bg: #252525;
+          --settings-line: #5d5d5d;
+          --settings-ink: #d0d0d0;
           color-scheme: dark;
         }
       }
@@ -38,6 +44,9 @@
         --mute: #9aa59e;
         --acc: #5cc795;
         --line: #313a34;
+        --settings-bg: #252525;
+        --settings-line: #5d5d5d;
+        --settings-ink: #d0d0d0;
         color-scheme: dark;
       }
 
@@ -84,6 +93,10 @@
 
       .how-to p {
         margin: 0;
+      }
+
+      .how-to p + p {
+        margin-top: 1em;
       }
 
       .points-bag {
@@ -161,6 +174,31 @@
         font-weight: 700;
       }
 
+      .section-heading {
+        margin-top: 22px;
+        padding-top: 14px;
+        border-top: 3px solid var(--line);
+      }
+
+      .settings-disclosure {
+        margin-top: 22px;
+        padding: 12px;
+        border: 1px solid var(--settings-line);
+        border-radius: 12px;
+        background: var(--settings-bg);
+      }
+
+      .settings-disclosure > summary {
+        margin-top: 0;
+        padding-top: 14px;
+        border-top: 3px solid var(--line);
+        color: var(--settings-ink);
+      }
+
+      .settings-disclosure[open] > summary {
+        margin-bottom: 2em;
+      }
+
       .section-heading small {
         color: inherit;
         font-size: inherit;
@@ -187,7 +225,8 @@
 
       <section class="how-to" aria-labelledby="how-to-heading">
         <h2 id="how-to-heading">How To</h2>
-        <p>Time to go to work. Ready? This is a point-system game for your every day habits tailored to your lifestyle. As you log those healthy habits, you earn points. To indulge in those habits you want to regulate, you spend the points you earned performing the healthy ones. You completely customize your experience, habits, and associated points in the 'Add, Edit or Remove' section below. Weekly stats and Spend history is tracked for your reference :). Enjoy and keep it pushing! I am proud of you.</p>
+        <p>Time to go to work. Ready? This is a point-system game for your every day habits tailored to your lifestyle. As you log those healthy habits, you earn points. You then spend these earned points on inputted rewards. You completely customize your experience: habits, rewards, and associated points in the 'Add, Edit or Remove' section below. Weekly Stats and Spend History is tracked for your reference :)</p>
+        <p>Enjoy and keep it pushing! I am proud of you.</p>
       </section>
 
       <!-- Current points and the daily habit log -->
@@ -219,8 +258,8 @@
         <div id="hist"></div>
       </details>
 
-      <details>
-        <summary>Add, Edit or Remove</summary>
+      <details class="settings-disclosure">
+        <summary>Add, Edit or Remove (Table Settings)</summary>
         <div id="cfg"></div>
       </details>
     </main>
@@ -228,18 +267,25 @@
     <script>
       // Default habits and the initial app data.
       const DEFAULT_HABITS = [
-        ["water", "Water, 3+ liters", 1, 7],
-        ["study", "Study 1 hr", 2, 7],
-        ["read", "Read 20+ min", 1, 7],
-        ["sleep", "8 hrs sleep last night", 2, 7],
-        ["pray", "Prayer session", 2, 7],
+        ["water", "Water (80 oz)", 1, 7],
+        ["study", "Study (1hr)", 2, 7],
+        ["read", "Read (20+ min)", 1, 7],
+        ["sleep", "Min Sleep Last Night (8hrs)", 2, 7],
+        ["pray", "In Prayer", 2, 7],
       ];
+      const PREVIOUS_DEFAULT_HABIT_NAMES = {
+        water: "Water, 3+ liters",
+        study: "Study 1 hr",
+        read: "Read 20+ min",
+        sleep: "8 hrs sleep last night",
+        pray: "Prayer session",
+      };
 
       let state = {
         p: {
-          lift: 6,
+          lift: 2,
           cardio: 6,
-          mile: 2,
+          mile: 1,
           water: 1,
           study: 2,
           read: 1,
@@ -248,9 +294,7 @@
           streak: 10,
         },
         r: [
-          { n: "1 shot", c: 10, cap: 2 },
-          { n: "1 drink", c: 10, cap: 2 },
-          { n: "1 candy bar", c: 5, cap: 3 },
+          { n: "Gaming", c: 5, cap: 8, u: "hours" },
         ],
         fixed: {
           lift: { n: "Workout", g: 3, off: false },
@@ -665,8 +709,10 @@
           addRow("cfg", label, input);
         };
 
+        addSettingsHeading("Bonus Points:");
+
         const pointLabels = {
-          streak: "7-day streak",
+          streak: "7-Day Streak",
         };
 
         Object.keys(pointLabels).forEach((key) => {
@@ -675,7 +721,7 @@
           });
         });
 
-        addSettingsHeading("Habits: New Habit, # of Points, Weekly Goal in Days");
+        addSettingsHeading("Habits: Name, # of Points, Weekly Goal in Days");
 
         const fixed = fixedHabits();
         [
@@ -730,9 +776,28 @@
           ),
         );
 
-        const newHabitName = createSettingInput("", "New Habit", "text");
-        const newHabitPoints = createSettingInput("", "Points", "number");
+        const newHabitName = createSettingInput("", "Habit", "text");
+        const newHabitPoints = createSettingInput("", "Pts", "number");
         const newHabitDays = createSettingInput("", "Days", "number");
+        const addHabitButton = createElement("button", "✓", () => {
+          const name = newHabitName.value.trim();
+          if (name) {
+            updateState(() => {
+              const id = "h" + Date.now();
+              state.p[id] = Math.max(
+                0,
+                Math.round(+newHabitPoints.value || 1),
+              );
+              state.h.push([
+                id,
+                name,
+                0,
+                Math.min(7, Math.max(0, +newHabitDays.value || 7)),
+              ]);
+            });
+          }
+        });
+        addHabitButton.setAttribute("aria-label", "Add habit");
 
         addRow(
           "cfg",
@@ -740,27 +805,10 @@
           newHabitName,
           newHabitPoints,
           newHabitDays,
-          createElement("button", "Add", () => {
-            const name = newHabitName.value.trim();
-            if (name) {
-              updateState(() => {
-                const id = "h" + Date.now();
-                state.p[id] = Math.max(
-                  0,
-                  Math.round(+newHabitPoints.value || 1),
-                );
-                state.h.push([
-                  id,
-                  name,
-                  0,
-                  Math.min(7, Math.max(0, +newHabitDays.value || 7)),
-                ]);
-              });
-            }
-          }),
+          addHabitButton,
         );
 
-        addSettingsHeading("Rewards: New Reward, # of Points, Frequency, Unit of Measure * Material Items, 1pt = $1");
+        addSettingsHeading("Rewards: Name, # of Points (Material Items - 1pt = $1), Amount Earned, Unit of Measure");
 
         state.r.forEach((reward, index) =>
           addRow(
@@ -797,10 +845,25 @@
           ),
         );
 
-        const newRewardName = createSettingInput("", "New Reward", "text");
-        const newRewardCost = createSettingInput("", "Points", "number");
-        const newRewardLimit = createSettingInput("", "Freq", "number");
+        const newRewardName = createSettingInput("", "Reward", "text");
+        const newRewardCost = createSettingInput("", "Pts", "number");
+        const newRewardLimit = createSettingInput("", "Amt", "number");
         const newRewardUnit = createSettingInput("", "Measure", "text");
+        const addRewardButton = createElement("button", "✓", () => {
+          const name = newRewardName.value.trim();
+          const cost = Math.round(+newRewardCost.value);
+          if (name && cost > 0) {
+            updateState(() =>
+              state.r.push({
+                n: name,
+                c: cost,
+                cap: Math.max(0, Math.round(+newRewardLimit.value || 0)),
+                u: newRewardUnit.value.trim(),
+              }),
+            );
+          }
+        });
+        addRewardButton.setAttribute("aria-label", "Add reward");
 
         addRow(
           "cfg",
@@ -809,20 +872,7 @@
           newRewardCost,
           newRewardLimit,
           newRewardUnit,
-          createElement("button", "Add", () => {
-            const name = newRewardName.value.trim();
-            const cost = Math.round(+newRewardCost.value);
-            if (name && cost > 0) {
-              updateState(() =>
-                state.r.push({
-                  n: name,
-                  c: cost,
-                  cap: Math.max(0, Math.round(+newRewardLimit.value || 0)),
-                  u: newRewardUnit.value.trim(),
-                }),
-              );
-            }
-          }),
+          addRewardButton,
         );
       }
 
@@ -890,13 +940,30 @@
         );
 
         if (!state.h) state.h = DEFAULT_HABITS.map((habit) => [...habit]);
-        if (ready && !state.v) {
-          state.r = state.r.filter(
-            (reward) =>
-              !["Video game", "Headphones", "Sneakers"].includes(reward.n),
-          );
-          state.v = 2;
+        let migratedState = false;
+        state.h.forEach((habit) => {
+          if (habit[1] !== PREVIOUS_DEFAULT_HABIT_NAMES[habit[0]]) return;
+          const defaultName = DEFAULT_HABITS.find(
+            ([id]) => id === habit[0],
+          )?.[1];
+          if (!defaultName) return;
+          habit[1] = defaultName;
+          migratedState = true;
+        });
+        if (state.p.lift === 6) {
+          state.p.lift = 2;
+          migratedState = true;
         }
+        if (state.p.mile === 2) {
+          state.p.mile = 1;
+          migratedState = true;
+        }
+        if (ready && (state.v || 0) < 4) {
+          state.r = [{ n: "Gaming", c: 5, cap: 8, u: "hours" }];
+          state.v = 4;
+          migratedState = true;
+        }
+        if (ready && migratedState) saveState();
 
         const totals = calculateTotals();
         const selectedDate = $("date").value || today();
