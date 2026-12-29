@@ -205,8 +205,13 @@
         border-top: 3px solid var(--line);
       }
 
+      .settings-divider {
+        margin: 22px 0;
+        border: 0;
+        border-top: 3px solid var(--line);
+      }
+
       .settings-disclosure {
-        margin-top: 22px;
         padding: 12px;
         border: 1px solid var(--settings-line);
         border-radius: 12px;
@@ -215,8 +220,6 @@
 
       .settings-disclosure > summary {
         margin-top: 0;
-        padding-top: 14px;
-        border-top: 3px solid var(--line);
         color: var(--settings-ink);
       }
 
@@ -283,6 +286,7 @@
         <div id="hist"></div>
       </details>
 
+      <hr class="settings-divider" aria-hidden="true">
       <details class="settings-disclosure">
         <summary>Add, Edit or Remove (Table Settings)</summary>
         <div id="cfg"></div>
