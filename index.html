@@ -169,6 +169,31 @@
         width: 72px;
       }
 
+      .reward-settings-row {
+        display: grid;
+        grid-template-columns:
+          minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.4fr) auto;
+        align-items: center;
+      }
+
+      .reward-settings-row > span:empty {
+        display: none;
+      }
+
+      .reward-settings-row > input:first-of-type {
+        grid-column: 1 / -1;
+      }
+
+      .reward-settings-row > input {
+        box-sizing: border-box;
+        width: 100%;
+        min-width: 0;
+      }
+
+      .reward-settings-row > button {
+        justify-self: end;
+      }
+
       summary {
         margin-top: 22px;
         font-weight: 700;
@@ -268,10 +293,10 @@
       // Default habits and the initial app data.
       const DEFAULT_HABITS = [
         ["water", "Water (80 oz)", 1, 7],
-        ["study", "Study (1hr)", 2, 7],
+        ["study", "Study (1hr)", 1, 7],
         ["read", "Read (20+ min)", 1, 7],
-        ["sleep", "Min Sleep Last Night (8hrs)", 2, 7],
-        ["pray", "In Prayer", 2, 7],
+        ["sleep", "Min Sleep Last Night (8hrs)", 1, 7],
+        ["pray", "In Prayer", 1, 7],
       ];
       const PREVIOUS_DEFAULT_HABIT_NAMES = {
         water: "Water, 3+ liters",
@@ -287,10 +312,10 @@
           cardio: 6,
           mile: 1,
           water: 1,
-          study: 2,
+          study: 1,
           read: 1,
-          sleep: 2,
-          pray: 2,
+          sleep: 1,
+          pray: 1,
           streak: 10,
         },
         r: [
@@ -305,9 +330,7 @@
       };
 
       let ready = false;
-      let databaseRef = null;
-      let saving = false;
-      let savePending = false;
+      let stateLoadFailed = false;
       let message = "";
 
       // DOM and date helpers.
@@ -438,7 +461,9 @@
       }
 
       function addRow(containerId, label, ...children) {
-        $(containerId).append(createRow(label, ...children));
+        const row = createRow(label, ...children);
+        $(containerId).append(row);
+        return row;
       }
 
       function createRow(label, ...children) {
@@ -464,31 +489,13 @@
         render();
       }
 
-      // Persist to local storage or the signed-in user's database document.
-      async function saveState() {
-        if (!databaseRef) {
-          try {
-            localStorage.setItem("bag", JSON.stringify(state));
-          } catch (error) {
-            message = "Could not save on this device.";
-          }
-          return;
+      // Persist app state on this device.
+      function saveState() {
+        try {
+          localStorage.setItem("bag", JSON.stringify(state));
+        } catch (error) {
+          message = "Could not save on this device.";
         }
-
-        savePending = true;
-        if (saving) return;
-
-        saving = true;
-        while (savePending) {
-          savePending = false;
-          try {
-            await databaseRef.set({ json: JSON.stringify(state) });
-          } catch (error) {
-            message = "Save failed. Check your connection.";
-            render();
-          }
-        }
-        saving = false;
       }
 
       // Build the daily habit controls.
@@ -810,22 +817,22 @@
 
         addSettingsHeading("Rewards: Name, # of Points (Material Items - 1pt = $1), Amount Earned, Unit of Measure");
 
-        state.r.forEach((reward, index) =>
-          addRow(
+        state.r.forEach((reward, index) => {
+          const row = addRow(
             "cfg",
             "",
-            createSettingInput(reward.n, "New Reward", "text", (value) => {
+            createSettingInput(reward.n, "Reward", "text", (value) => {
               state.spent.forEach((purchase) => {
                 if (purchase.n === reward.n) purchase.n = value;
               });
               reward.n = value;
             }),
-            createSettingInput(reward.c, "# of Points", "number", (value) => {
+            createSettingInput(reward.c, "Pts", "number", (value) => {
               reward.c = value || 1;
             }),
             createSettingInput(
               reward.cap || 0,
-              "Frequency",
+              "Amt",
               "number",
               (value) => {
                 reward.cap = value;
@@ -833,7 +840,7 @@
             ),
             createSettingInput(
               reward.u || "",
-              "Unit of Measure",
+              "Measure",
               "text",
               (value) => {
                 reward.u = value;
@@ -842,8 +849,9 @@
             createRemoveButton(() => {
               state.r.splice(index, 1);
             }),
-          ),
-        );
+          );
+          row.classList.add("reward-settings-row");
+        });
 
         const newRewardName = createSettingInput("", "Reward", "text");
         const newRewardCost = createSettingInput("", "Pts", "number");
@@ -865,7 +873,7 @@
         });
         addRewardButton.setAttribute("aria-label", "Add reward");
 
-        addRow(
+        const newRewardRow = addRow(
           "cfg",
           "",
           newRewardName,
@@ -874,6 +882,7 @@
           newRewardUnit,
           addRewardButton,
         );
+        newRewardRow.classList.add("reward-settings-row");
       }
 
       // Group purchases by week; removing one refunds its recorded points.
@@ -958,12 +967,17 @@
           state.p.mile = 1;
           migratedState = true;
         }
+        ["study", "sleep", "pray"].forEach((habit) => {
+          if (state.p[habit] !== 2) return;
+          state.p[habit] = 1;
+          migratedState = true;
+        });
         if (ready && (state.v || 0) < 4) {
           state.r = [{ n: "Gaming", c: 5, cap: 8, u: "hours" }];
           state.v = 4;
           migratedState = true;
         }
-        if (ready && migratedState) saveState();
+        if (ready && migratedState && !stateLoadFailed) saveState();
 
         const totals = calculateTotals();
         const selectedDate = $("date").value || today();
@@ -1004,45 +1018,21 @@
       $("date").max = today();
       $("date").onchange = render;
 
-      // Load saved app data and render it once the source is ready.
+      // Load saved app data from this device.
       function loadLocalState() {
         try {
           const savedState = localStorage.getItem("bag");
           if (savedState) state = JSON.parse(savedState);
-        } catch (error) {}
+        } catch (error) {
+          stateLoadFailed = true;
+          message = "Could not load saved data from this device.";
+        }
 
         ready = true;
-        message = "";
         render();
       }
 
-      (async () => {
-        if (!window.claude) return loadLocalState();
-
-        const database = await claude.use("db");
-        const user = await claude.use("user");
-        if (!database || !user) return loadLocalState();
-
-        databaseRef = database.doc(
-          "data/users/" + (await user.id()) + "/state",
-        );
-        databaseRef.onSnapshot(
-          (snapshot) => {
-            if (saving) return;
-            if (snapshot.exists) {
-              state = JSON.parse(snapshot.data().json);
-            } else if (snapshot.metadata && snapshot.metadata.fromCache) {
-              return;
-            }
-            ready = true;
-            render();
-          },
-          () => {
-            message = "Could not load your points. Try reopening.";
-            $("info").textContent = message;
-          },
-        );
-      })();
+      loadLocalState();
     </script>
   </body>
 </html>
